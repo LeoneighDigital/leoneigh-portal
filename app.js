@@ -1,9 +1,35 @@
 /* ══════════════════════════════════════════════════════════════
-   DATA — three demo tenancies
+   AUTH — decorative gate, NOT security.
+   Real security is handled by Cloudflare Access at the edge.
    ══════════════════════════════════════════════════════════════ */
 
-const CLIENTS = [
+const AUTH = {
+  password: 'leoneigh-demo',        // ← change this
+  key:      'leoneigh.auth',
+};
+
+/* Set false to make the ledger read-only for prospects. */
+const DEMO_INTERACTIVE = true;
+
+function isAuthed() {
+  try { return sessionStorage.getItem(AUTH.key) === '1'; }
+  catch (err) { return false; }
+}
+
+function setAuthed(v) {
+  try {
+    if (v) sessionStorage.setItem(AUTH.key, '1');
+    else   sessionStorage.removeItem(AUTH.key);
+  } catch (err) { /* private mode — degrade to per-page memory */ }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SEED DATA — two demo tenancies
+   ══════════════════════════════════════════════════════════════ */
+
+const SEED_CLIENTS = [
   {
+    kind: 'demo',
     id: 'studio-a',
     name: 'Studio A',
     city: 'San Francisco',
@@ -98,94 +124,7 @@ const CLIENTS = [
   },
 
   {
-    id: 'agency-b',
-    name: 'Agency B',
-    city: 'London',
-    ref: 'AB-017',
-    engagement: 'Brand Systems · Retainer',
-    started: 'Sep 2025',
-    tzId: 'Europe/London',
-    contact: 'Design Desk',
-    sla: '6h response',
-
-    sprint: {
-      code: 'SPRINT 09',
-      title: 'Design Token Pipeline',
-      start: 'Mar 10',
-      end: 'Mar 23',
-      day: 3,
-      total: 14,
-      progress: 21,
-      milestones: [
-        { name: 'Token schema audit', pct: 100, state: 'done' },
-        { name: 'Figma variable sync', pct: 38, state: 'active' },
-        { name: 'Docs site rebuild', pct: 0, state: 'queued' },
-        { name: 'Handoff + team training', pct: 0, state: 'queued' }
-      ]
-    },
-
-    retainer: {
-      cycle: 'Mar 01 — Mar 31',
-      total: 90,
-      used: 21.5,
-      committed: 9,
-      rollover: 6,
-      rolloverExpiry: 'Mar 31',
-      rows: [
-        { k: 'Design Systems', alloc: 46, used: 12 },
-        { k: 'Front-end', alloc: 26, used: 6.5 },
-        { k: 'Motion', alloc: 10, used: 2 },
-        { k: 'PM / Strategy', alloc: 8, used: 1 }
-      ]
-    },
-
-    deliverables: [
-      { id: '#208', title: 'Token naming spec v2', type: 'DOC', owner: 'Design Desk', date: 'MAR 12', status: 'IN PRODUCTION' },
-      { id: '#211', title: 'Figma variables export bridge', type: 'PR', owner: 'Systems Desk', date: 'MAR 12', status: 'REVIEW' },
-      { id: '#214', title: 'Docs site scaffold', type: 'PR', owner: 'Front-End Systems', date: 'MAR 10', status: 'DEPLOYED' },
-      { id: '#216', title: 'Motion token audit', type: 'DOC', owner: 'Systems Desk', date: 'MAR 09', status: 'DEPLOYED' },
-      { id: '#219', title: 'Theme switch harness', type: 'PR', owner: 'Front-End Systems', date: 'MAR 11', status: 'REVIEW' }
-    ],
-
-    feed: [
-      {
-        type: 'DISPATCH', date: 'MAR 12', time: '10:08', by: 'Design Desk',
-        title: 'Variable sync unblocked',
-        body: 'Figma released the variable API quota increase overnight. The export bridge is now running against the live library instead of the fixture file.'
-      },
-      {
-        type: 'RECAP', date: 'MAR 11', time: '16:44', by: 'Design Desk',
-        title: 'Week 10 async recap',
-        body: 'Token audit findings, namespace decision walkthrough, and the docs site information architecture.',
-        video: { dur: '04:48', chapters: 9 }
-      },
-      {
-        type: 'DECISION', date: 'MAR 09', time: '13:22', by: 'DEC-033',
-        title: 'Token namespaces follow the sys/ prefix',
-        body: 'All semantic tokens sit under sys/, component tokens under comp/. Primitive layer stays unprefixed. Locked with the design systems team.'
-      },
-      {
-        type: 'DISPATCH', date: 'MAR 07', time: '09:15', by: 'Systems Desk',
-        title: 'Figma library freeze ends Mar 14',
-        body: 'No library edits between now and the 14th while the export bridge stabilises. Ping the dispatch channel for exceptions.'
-      }
-    ],
-
-    decisions: [
-      { id: 'DEC-033', title: 'Token namespaces follow the sys/ prefix', meta: 'MAR 09 · Design Desk', state: 'LOCKED' },
-      { id: 'DEC-031', title: 'Docs site ships on the existing stack', meta: 'MAR 05 · Front-End Systems', state: 'LOCKED' },
-      { id: 'DEC-029', title: 'Motion tokens deferred to phase two', meta: 'FEB 26 · superseded', state: 'SUPERSEDED' }
-    ],
-
-    facts: [
-      { k: 'NEXT REVIEW', v: 'MAR 23' },
-      { k: 'INVOICE CYCLE', v: 'MONTHLY' },
-      { k: 'ENV', v: 'STAGING' },
-      { k: 'SEATS', v: '5 ACTIVE' }
-    ]
-  },
-
-  {
+    kind: 'demo',
     id: 'foundry-c',
     name: 'Foundry C',
     city: 'Berlin',
@@ -275,17 +214,66 @@ const CLIENTS = [
 ];
 
 /* ══════════════════════════════════════════════════════════════
+   PERSISTENCE
+   ══════════════════════════════════════════════════════════════ */
+
+const STORE_KEY = 'leoneigh.portal';
+const SCHEMA_VERSION = 1;
+
+let CLIENTS = [];
+let revisionsLeft = {}; // key: `${clientId}::${deliverableId}`
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.version !== SCHEMA_VERSION || !Array.isArray(parsed.clients)) return null;
+    return parsed;
+  } catch (err) {
+    return null;
+  }
+}
+
+function saveStore() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      version: SCHEMA_VERSION,
+      clients: CLIENTS,
+      revisionsLeft
+    }));
+  } catch (err) {
+    /* quota exceeded or private mode */
+  }
+}
+
+function resetStore() {
+  if (!confirm('Reset demo data? This clears approvals, revisions, and dispatch entries for all tenants.')) return;
+  CLIENTS = JSON.parse(JSON.stringify(SEED_CLIENTS));
+  revisionsLeft = {};
+  state.client = CLIENTS[0].id;
+  state.filter = 'ALL';
+  saveStore();
+  renderSwitcher();
+  render();
+}
+
+/* ══════════════════════════════════════════════════════════════
    STATE + HELPERS
    ══════════════════════════════════════════════════════════════ */
 
 const state = { client: 'studio-a', filter: 'ALL' };
 
-const revisionsLeft = {};
 let recapOpener;
 
 const $   = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
 const fmt = n => Number.isInteger(n) ? n.toFixed(1) : String(n);
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[ch]));
+
+const revKey = (clientId, id) => `${clientId}::${id}`;
 
 function statusKey(s) {
   return {
@@ -303,9 +291,18 @@ function currentClient() {
 function ensureRevisionState(c) {
   c.deliverables.forEach(d => {
     if (d.status === 'REVIEW' || d.status === 'IN PRODUCTION') {
-      if (revisionsLeft[d.id] === undefined) revisionsLeft[d.id] = 2;
+      const k = revKey(c.id, d.id);
+      if (revisionsLeft[k] === undefined) revisionsLeft[k] = 2;
     }
   });
+}
+
+function nextDecisionId(c) {
+  const nums = c.decisions
+    .map(d => Number((String(d.id).match(/^DEC-(\d+)$/) || [])[1]))
+    .filter(Number.isFinite);
+  const next = (nums.length ? Math.max(...nums) : 0) + 1;
+  return `DEC-${String(next).padStart(3, '0')}`;
 }
 
 function logDispatch(c, entry) {
@@ -316,16 +313,16 @@ function logDispatch(c, entry) {
     by: entry.by || 'Production Desk',
     title: entry.title,
     body: entry.body,
-    video: entry.video,
+    video: entry.video
   });
 }
 
 function logDecision(c, entry) {
   c.decisions.unshift({
-    id: entry.id || `DEC-${String(50 + c.decisions.length).padStart(3, '0')}`,
+    id: entry.id || nextDecisionId(c),
     title: entry.title,
     meta: entry.meta || `${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }).toUpperCase()} · ${entry.by || 'Production Desk'}`,
-    state: entry.state || 'LOCKED',
+    state: entry.state || 'LOCKED'
   });
 }
 
@@ -333,31 +330,54 @@ function logDecision(c, entry) {
    RENDERERS
    ══════════════════════════════════════════════════════════════ */
 
-function renderSwitcher() {
-  $('switcher').innerHTML = CLIENTS.map((c, i) => `
-    <button class="tenant${c.id === state.client ? ' is-active' : ''}" data-id="${c.id}">
-      <span class="t-idx">${pad(i + 1)}</span>
+function tenantButton(c, idx) {
+  const active = c.id === state.client;
+  return `
+    <button class="tenant${active ? ' is-active' : ''}" data-id="${esc(c.id)}"
+      aria-current="${active ? 'true' : 'false'}">
+      <span class="t-idx">${pad(idx + 1)}</span>
       <span class="t-body">
-        <span class="t-name">${c.name}</span>
-        <span class="t-city">${c.city}</span>
+        <span class="t-name">${esc(c.name)}</span>
+        <span class="t-city">${esc(c.city)}</span>
       </span>
-    </button>
+    </button>`;
+}
+
+function renderSwitcher() {
+  const groups = [
+    { label: 'DEMO TENANTS', items: CLIENTS.filter(c => c.kind === 'demo') },
+    { label: 'CLIENTS',      items: CLIENTS.filter(c => c.kind !== 'demo') }
+  ].filter(g => g.items.length);
+
+  const multi = groups.length > 1;
+  let idx = 0;
+
+  $('switcher').innerHTML = groups.map(g => `
+    ${multi ? `<div class="rail-group-label">${g.label}</div>` : ''}
+    ${g.items.map(c => tenantButton(c, idx++)).join('')}
   `).join('');
 }
 
 function renderMasthead(c) {
+  const demoStrip = c.kind === 'demo' ? `
+    <div class="demo-strip" role="note">
+      <span class="ds-dot"></span>
+      DEMO WORKSPACE · ILLUSTRATIVE DATA · NOT A LIVE ENGAGEMENT
+    </div>` : '';
+
   $('masthead').innerHTML = `
+    ${demoStrip}
     <div class="mh-kicker">
       <span class="mk-dot"></span>ACTIVE ENGAGEMENT
-      <span class="mk-sep">/</span>REF ${c.ref}
+      <span class="mk-sep">/</span>REF ${esc(c.ref)}
     </div>
-    <h1 class="mh-name">${c.name}</h1>
-    <div class="mh-sub">${c.engagement}<span class="dot-sep">·</span>${c.city}</div>
+    <h1 class="mh-name">${esc(c.name)}</h1>
+    <div class="mh-sub">${esc(c.engagement)}<span class="dot-sep">·</span>${esc(c.city)}</div>
     <div class="mh-meta">
-      <div class="mm"><span>STARTED</span><b>${c.started}</b></div>
-      <div class="mm"><span>LOCAL TIME</span><b data-tz="${c.tzId}">—</b></div>
-      <div class="mm"><span>CONTACT</span><b>${c.contact}</b></div>
-      <div class="mm"><span>SLA</span><b>${c.sla}</b></div>
+      <div class="mm"><span>STARTED</span><b>${esc(c.started)}</b></div>
+      <div class="mm"><span>LOCAL TIME</span><b data-tz="${esc(c.tzId)}">—</b></div>
+      <div class="mm"><span>CONTACT</span><b>${esc(c.contact)}</b></div>
+      <div class="mm"><span>SLA</span><b>${esc(c.sla)}</b></div>
     </div>
   `;
 }
@@ -373,7 +393,7 @@ function renderSprint(c) {
   const rows = s.milestones.map((m, i) => `
     <div class="ms-row ${m.state}">
       <span class="ms-idx">${pad(i + 1)}</span>
-      <span class="ms-name">${m.name}</span>
+      <span class="ms-name">${esc(m.name)}</span>
       <span class="ms-bar"><i style="width:${m.pct}%"></i></span>
       <span class="ms-state">${
         m.state === 'done' ? 'COMPLETE'
@@ -392,9 +412,9 @@ function renderSprint(c) {
 
     <div class="sprint-grid">
       <div>
-        <div class="sg-code">${s.code}</div>
-        <h2 class="sg-title">${s.title}</h2>
-        <div class="sg-dates">${s.start} — ${s.end} · BI-WEEKLY CYCLE</div>
+        <div class="sg-code">${esc(s.code)}</div>
+        <h2 class="sg-title">${esc(s.title)}</h2>
+        <div class="sg-dates">${esc(s.start)} — ${esc(s.end)} · BI-WEEKLY CYCLE</div>
       </div>
       <div class="sg-figure">
         <div class="fig-num">${s.progress}<span>%</span></div>
@@ -416,14 +436,15 @@ function renderRetainer(c) {
   const r = c.retainer;
   const pct = Math.round((r.used / r.total) * 100);
   const avail = r.total - r.used - r.committed;
+  const overCommitted = avail < 0;
 
-  const uw = (r.used / r.total) * 100;
-  const cw = (r.committed / r.total) * 100;
+  const uw = Math.min(100, (r.used / r.total) * 100);
+  const cw = Math.min(100 - uw, (r.committed / r.total) * 100);
   const aw = Math.max(0, 100 - uw - cw);
 
   const rows = r.rows.map(row => `
     <div class="led-row">
-      <span class="led-k">${row.k}</span>
+      <span class="led-k">${esc(row.k)}</span>
       <span class="led-dots"></span>
       <span class="led-v"><b>${fmt(row.used)}</b> / ${fmt(row.alloc)}</span>
     </div>
@@ -433,7 +454,7 @@ function renderRetainer(c) {
     <div class="rubric">
       <span class="rub-num">02</span>
       <span class="rub-title">RETAINER BURN</span>
-      <span class="rub-meta">${r.cycle}</span>
+      <span class="rub-meta">${esc(r.cycle)}</span>
     </div>
 
     <div class="ret-top">
@@ -462,8 +483,11 @@ function renderRetainer(c) {
 
     <div class="ret-foot">
       <div><span>ROLLOVER RESERVE</span><b class="accent">+${fmt(r.rollover)} HRS</b></div>
-      <div><span>EXPIRES</span><b>${r.rolloverExpiry}</b></div>
-      <div><span>AVAILABLE</span><b>${fmt(avail)} HRS</b></div>
+      <div><span>EXPIRES</span><b>${esc(r.rolloverExpiry)}</b></div>
+      <div>
+        <span>AVAILABLE</span>
+        <b class="${overCommitted ? 'warn' : ''}">${fmt(avail)} HRS${overCommitted ? ' · OVER-COMMITTED' : ''}</b>
+      </div>
     </div>
   `;
 }
@@ -471,11 +495,11 @@ function renderRetainer(c) {
 function renderLedger(c) {
   const rows = c.deliverables.map(d => {
     const canAct = d.status === 'REVIEW' || d.status === 'IN PRODUCTION';
-    const left = revisionsLeft[d.id];
+    const left = revisionsLeft[revKey(c.id, d.id)];
     const actions = canAct ? `
       <div class="dl-actions">
-        <button class="dl-btn dl-btn-approve" data-approve="${d.id}" title="Approve deliverable" aria-label="Approve ${d.id}">✓</button>
-        <button class="dl-btn dl-btn-revise" data-revise="${d.id}" title="Request revision" aria-label="Request revision for ${d.id}"
+        <button class="dl-btn dl-btn-approve" data-approve="${esc(d.id)}" title="Approve deliverable" aria-label="Approve ${esc(d.id)}">✓</button>
+        <button class="dl-btn dl-btn-revise" data-revise="${esc(d.id)}" title="Request revision" aria-label="Request revision for ${esc(d.id)}"
           ${left === 0 ? 'disabled' : ''}>
           ${left === 0 ? '0' : left}
         </button>
@@ -484,12 +508,12 @@ function renderLedger(c) {
 
     return `
     <div class="dl-row">
-      <span class="dl-id">${d.id}</span>
-      <span class="dl-title">${d.title}</span>
-      <span class="dl-type">${d.type}</span>
-      <span class="dl-owner">${d.owner}</span>
-      <span class="dl-date">${d.date}</span>
-      <span class="dl-status st-${statusKey(d.status)}"><i></i>${d.status}</span>
+      <span class="dl-id">${esc(d.id)}</span>
+      <span class="dl-title">${esc(d.title)}</span>
+      <span class="dl-type">${esc(d.type)}</span>
+      <span class="dl-owner">${esc(d.owner)}</span>
+      <span class="dl-date">${esc(d.date)}</span>
+      <span class="dl-status st-${statusKey(d.status)}"><i></i>${esc(d.status)}</span>
       ${actions}
     </div>
   `;
@@ -526,29 +550,30 @@ function renderFeed(c) {
     .filter(e => state.filter === 'ALL' || e.type === state.filter)
     .map(e => {
       const recap = e.video ? `
-        <div class="recap" data-recap="${e.title.replace(/"/g, '&quot;')}" role="button" tabindex="0">
+        <div class="recap" data-recap="${esc(e.title)}" role="button" tabindex="0"
+             aria-label="Open async recap: ${esc(e.title)}">
           <div class="recap-play"><span></span></div>
           <div class="recap-meta">
-            <div class="recap-t">${e.title}</div>
+            <div class="recap-t">${esc(e.title)}</div>
             <div class="recap-s">${e.video.chapters} CHAPTERS · TRANSCRIPT ATTACHED</div>
           </div>
-          <div class="recap-dur">${e.video.dur}</div>
+          <div class="recap-dur">${esc(e.video.dur)}</div>
         </div>
       ` : '';
 
       return `
         <article class="entry ${e.type === 'DECISION' ? 'decision' : ''}">
           <div class="e-time">
-            <div class="e-date">${e.date}</div>
-            <div class="e-hh">${e.time}</div>
+            <div class="e-date">${esc(e.date)}</div>
+            <div class="e-hh">${esc(e.time)}</div>
           </div>
           <div class="e-body">
             <div class="e-head">
-              <span class="e-type">${e.type}</span>
-              <span class="e-by">${e.by}</span>
+              <span class="e-type">${esc(e.type)}</span>
+              <span class="e-by">${esc(e.by)}</span>
             </div>
-            <h3 class="e-title">${e.title}</h3>
-            <p class="e-text">${e.body}</p>
+            <h3 class="e-title">${esc(e.title)}</h3>
+            <p class="e-text">${esc(e.body)}</p>
             ${recap}
           </div>
         </article>
@@ -574,16 +599,16 @@ function renderRegister(c) {
   const rows = c.decisions.map(d => `
     <div class="reg-row ${d.state === 'SUPERSEDED' ? 'superseded' : ''}">
       <div class="reg-top">
-        <span class="reg-id">${d.id}</span>
-        <span class="reg-state">${d.state}</span>
+        <span class="reg-id">${esc(d.id)}</span>
+        <span class="reg-state">${esc(d.state)}</span>
       </div>
-      <div class="reg-title">${d.title}</div>
-      <div class="reg-meta">${d.meta}</div>
+      <div class="reg-title">${esc(d.title)}</div>
+      <div class="reg-meta">${esc(d.meta)}</div>
     </div>
   `).join('');
 
   const facts = c.facts.map(f => `
-    <div><span>${f.k}</span><b>${f.v}</b></div>
+    <div><span>${esc(f.k)}</span><b>${esc(f.v)}</b></div>
   `).join('');
 
   $('registerBlock').innerHTML = `
@@ -620,6 +645,7 @@ function tick() {
 
 function render() {
   const c = currentClient();
+  if (!c) return;
   ensureRevisionState(c);
   renderMasthead(c);
   renderSprint(c);
@@ -630,8 +656,13 @@ function render() {
   tick();
 }
 
+/* ══════════════════════════════════════════════════════════════
+   MUTATIONS
+   ══════════════════════════════════════════════════════════════ */
+
 function handleApprove(id) {
   const c = currentClient();
+  if (c.kind === 'demo' && !DEMO_INTERACTIVE) return;
   const d = c.deliverables.find(x => x.id === id);
   if (!d || (d.status !== 'REVIEW' && d.status !== 'IN PRODUCTION')) return;
 
@@ -640,30 +671,40 @@ function handleApprove(id) {
   logDispatch(c, {
     title: `Deliverable ${d.id} approved`,
     body: `Client signed off on "${d.title}". Deployment confirmed by ${d.owner}.`,
-    by: 'Client Sign-off',
+    by: 'Client Sign-off'
   });
-  logDecision(c, {
-    title: `Signed off ${d.id} — ${d.title}`,
-    state: 'LOCKED',
-    by: 'Client Sign-off',
-  });
+  saveStore();
   render();
 }
 
 function handleRevise(id) {
   const c = currentClient();
+  if (c.kind === 'demo' && !DEMO_INTERACTIVE) return;
   const d = c.deliverables.find(x => x.id === id);
   if (!d || (d.status !== 'REVIEW' && d.status !== 'IN PRODUCTION')) return;
-  if (revisionsLeft[id] === undefined) revisionsLeft[id] = 2;
-  if (revisionsLeft[id] <= 0) return;
 
-  revisionsLeft[id] -= 1;
+  const k = revKey(c.id, d.id);
+  if (revisionsLeft[k] === undefined) revisionsLeft[k] = 2;
+  if (revisionsLeft[k] <= 0) return;
+
+  revisionsLeft[k] -= 1;
   logDispatch(c, {
     title: `Revision requested on ${d.id}`,
-    body: `Client requested revision of "${d.title}". ${revisionsLeft[id]} revision(s) remaining in this cycle.`,
-    by: 'Client Sign-off',
+    body: `Client requested revision of "${d.title}". ${revisionsLeft[k]} revision(s) remaining in this cycle.`,
+    by: 'Client Sign-off'
   });
+  saveStore();
   render();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   RECAP DRAWER + FOCUS TRAP
+   ══════════════════════════════════════════════════════════════ */
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+function getFocusable(el) {
+  return [...el.querySelectorAll(FOCUSABLE)].filter(n => !n.disabled && n.offsetParent !== null);
 }
 
 function openRecap(title) {
@@ -689,6 +730,45 @@ function closeRecap() {
   drawer.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
   if (recapOpener) recapOpener.focus();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   GATE + SESSION
+   ══════════════════════════════════════════════════════════════ */
+
+let started = false;
+let clockId;
+
+function startApp() {
+  if (started) return;
+  started = true;
+  renderSwitcher();
+  render();
+  clockId = setInterval(tick, 1000);
+}
+
+function showGate() {
+  const gate = $('gate');
+  $('app').hidden = true;
+  gate.hidden = false;
+  $('gatePassword').value = '';
+  $('gateError').hidden = true;
+  $('gatePassword').focus();
+}
+
+function unlockApp() {
+  setAuthed(true);
+  $('gate').hidden = true;
+  $('app').hidden = false;
+  startApp();
+}
+
+function lockOut() {
+  setAuthed(false);
+  started = false;
+  clearInterval(clockId);
+  state.filter = 'ALL';
+  showGate();
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -732,11 +812,28 @@ $('ledgerBlock').addEventListener('click', e => {
 
 document.addEventListener('keydown', e => {
   const drawer = $('recapDrawer');
-  if (e.key === 'Escape') {
-    closeRecap();
-  } else if (e.key === 'Tab' && !drawer.hidden) {
+  if (drawer.hidden) return;
+
+  if (e.key === 'Escape') { closeRecap(); return; }
+  if (e.key !== 'Tab') return;
+
+  const focusables = getFocusable(drawer);
+  if (!focusables.length) { e.preventDefault(); return; }
+
+  const first = focusables[0];
+  const last  = focusables[focusables.length - 1];
+
+  if (!drawer.contains(document.activeElement)) {
     e.preventDefault();
-    drawer.querySelector('.rd-x').focus();
+    first.focus();
+    return;
+  }
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
   }
 });
 
@@ -744,10 +841,47 @@ $('recapDrawer').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) closeRecap();
 });
 
+$('resetDemo').addEventListener('click', resetStore);
+$('lockBtn').addEventListener('click', lockOut);
+
+$('gateForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const gate = $('gate');
+  if ($('gatePassword').value === AUTH.password) {
+    unlockApp();
+  } else {
+    $('gateError').textContent = 'INCORRECT PASSWORD · TRY AGAIN';
+    $('gateError').hidden = false;
+    gate.classList.add('is-shaking');
+    setTimeout(() => gate.classList.remove('is-shaking'), 340);
+    $('gatePassword').select();
+  }
+});
+
 /* ══════════════════════════════════════════════════════════════
    BOOT
    ══════════════════════════════════════════════════════════════ */
 
-renderSwitcher();
-render();
-setInterval(tick, 1000);
+(function boot() {
+  const loaded = loadStore();
+  if (loaded) {
+    CLIENTS = loaded.clients;
+    revisionsLeft = loaded.revisionsLeft || {};
+  } else {
+    CLIENTS = JSON.parse(JSON.stringify(SEED_CLIENTS));
+    revisionsLeft = {};
+    saveStore();
+  }
+
+  if (!CLIENTS.find(c => c.id === state.client)) {
+    state.client = CLIENTS[0].id;
+  }
+
+  if (isAuthed()) {
+    $('gate').hidden = true;
+    $('app').hidden = false;
+    startApp();
+  } else {
+    showGate();
+  }
+})();

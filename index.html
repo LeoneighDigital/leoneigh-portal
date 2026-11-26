@@ -9,7 +9,31 @@
 </head>
 <body>
 
-<div class="app">
+<a class="skip" href="#main">Skip to dashboard</a>
+
+<!-- ── GATE ── -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="gate-brand">
+      <img src="assets/Profile.jpg" alt="Leoneigh logo">
+      <span>LEONEIGH</span>
+    </div>
+    <div class="gate-sub">CLIENT OPERATIONS · RESTRICTED</div>
+
+    <form class="gate-form" id="gateForm" novalidate>
+      <label for="gatePassword">PASSWORD</label>
+      <input type="password" id="gatePassword" autocomplete="current-password"
+             spellcheck="false" required>
+      <button type="submit">ENTER PORTAL</button>
+      <div class="gate-error" id="gateError" role="alert" hidden></div>
+    </form>
+
+    <div class="gate-foot">CONTACT YOUR ENGAGEMENT LEAD FOR ACCESS</div>
+  </div>
+</div>
+
+<!-- ── APP ── -->
+<div class="app" id="app" hidden>
 
   <aside class="rail">
     <div class="rail-brand">
@@ -22,12 +46,14 @@
     <nav class="rail-nav" id="switcher"></nav>
 
     <div class="rail-foot">
+      <button class="rf-reset" id="resetDemo" type="button">RESET DEMO DATA</button>
+      <button class="rf-lock"  id="lockBtn"  type="button">LOCK PORTAL</button>
       <div class="rf-row"><span class="rf-dot"></span>SYNCED</div>
       <div class="rf-row">v2.4.1</div>
     </div>
   </aside>
 
-  <main class="main">
+  <main class="main" id="main">
     <header class="masthead" id="masthead"></header>
 
     <section class="block" id="sprintBlock"></section>

@@ -95,6 +95,7 @@ body{
   content:'';width:4px;height:4px;background:var(--red);
   margin-left:auto;align-self:center;flex:none;
 }
+.tenant:focus-visible{outline:1px solid var(--red);outline-offset:-1px}
 
 .rail-foot{margin-top:auto;padding-top:20px;display:flex;flex-direction:column;gap:6px}
 .rf-row{
@@ -102,6 +103,24 @@ body{
   font-family:var(--mono);font-size:8.5px;letter-spacing:.18em;color:var(--faint);
 }
 .rf-dot{width:4px;height:4px;background:var(--red);display:block}
+
+.rail-group-label{
+  font-family:var(--mono);font-size:8px;letter-spacing:.24em;
+  color:var(--faint);margin:20px 0 0;
+}
+.rail-group-label:first-child{margin-top:0}
+
+.rf-reset, .rf-lock{
+  appearance:none;background:none;border:1px solid var(--line-2);
+  padding:7px 10px;align-self:flex-start;
+  font-family:var(--mono);font-size:8px;letter-spacing:.18em;
+  color:var(--faint);cursor:pointer;
+  transition:color .12s,border-color .12s;
+}
+.rf-reset{margin-bottom:2px;}
+.rf-lock{margin-bottom:8px;}
+.rf-reset:hover{color:var(--bone);border-color:var(--dim)}
+.rf-lock:hover{color:var(--red);border-color:var(--red)}
 
 /* ══════════════════════════════════════════════════════════════
    MAIN
@@ -137,6 +156,14 @@ body{
   font-family:var(--mono);font-size:11.5px;font-weight:400;
   color:var(--bone);letter-spacing:.02em;
 }
+
+.demo-strip{
+  display:flex;align-items:center;gap:10px;
+  border:1px solid var(--line-2);border-left:2px solid var(--red);
+  background:#111010;padding:9px 14px;margin-bottom:26px;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--dim);
+}
+.ds-dot{width:5px;height:5px;background:var(--red);display:block;flex:none}
 
 /* section rhythm */
 .block{margin-top:52px}
@@ -265,6 +292,7 @@ body{
 }
 .ret-foot b{font-family:var(--mono);font-size:12px;font-weight:400;color:var(--bone)}
 .ret-foot b.accent{color:var(--red)}
+.ret-foot b.warn{color:var(--red)}
 
 /* ══════════════════════════════════════════════════════════════
    03 — LEDGER
@@ -498,6 +526,84 @@ body{
 .pf-r{display:flex;gap:20px}
 
 /* ══════════════════════════════════════════════════════════════
+   AUTH GATE
+   ══════════════════════════════════════════════════════════════ */
+
+.gate{
+  position:fixed;inset:0;z-index:400;
+  display:grid;place-items:center;
+  background:var(--bg);padding:24px;
+}
+.gate[hidden]{display:none}
+
+.gate-card{
+  width:min(400px,100%);
+  background:#0e0d0c;
+  border:1px solid var(--line-2);
+  padding:40px 36px 32px;
+}
+.gate.is-shaking .gate-card{animation:shake .32s}
+
+.gate-brand{display:flex;align-items:center;gap:10px}
+.gate-brand img{width:28px;height:28px;object-fit:cover;display:block;flex:none}
+.gate-brand span{
+  font-family:var(--mono);font-size:11px;
+  letter-spacing:.3em;color:var(--bone);
+}
+.gate-sub{
+  font-family:var(--mono);font-size:8px;letter-spacing:.24em;
+  color:var(--faint);margin:9px 0 36px;
+}
+
+.gate-form{display:flex;flex-direction:column}
+.gate-form label{
+  font-family:var(--mono);font-size:8px;letter-spacing:.24em;
+  color:var(--faint);margin-bottom:8px;
+}
+.gate-form input{
+  appearance:none;background:var(--bg);border:1px solid var(--line-2);
+  padding:12px 14px;color:var(--bone);
+  font-family:var(--mono);font-size:13px;letter-spacing:.08em;
+  outline:none;transition:border-color .12s;
+}
+.gate-form input:focus{border-color:var(--dim)}
+
+.gate-form button{
+  appearance:none;background:var(--red);border:0;
+  padding:13px 14px;margin-top:12px;cursor:pointer;
+  font-family:var(--mono);font-size:10px;letter-spacing:.22em;
+  color:#fff;transition:opacity .12s;
+}
+.gate-form button:hover{opacity:.9}
+
+.gate-error{
+  font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+  color:var(--red);margin-top:14px;padding:10px 12px;
+  border:1px solid var(--red);background:rgba(220,38,38,.08);
+}
+
+.gate-foot{
+  font-family:var(--mono);font-size:8px;letter-spacing:.18em;
+  color:var(--faint);margin-top:32px;padding-top:20px;
+  border-top:1px solid var(--line);
+}
+
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  20%{transform:translateX(-6px)}
+  40%{transform:translateX(6px)}
+  60%{transform:translateX(-4px)}
+  80%{transform:translateX(4px)}
+}
+
+.skip{
+  position:absolute;left:-9999px;top:0;
+  background:var(--red);color:#fff;padding:8px 14px;z-index:300;
+  font-family:var(--mono);font-size:11px;letter-spacing:.1em;
+}
+.skip:focus{left:8px;top:8px}
+
+/* ══════════════════════════════════════════════════════════════
    RESPONSIVE
    ══════════════════════════════════════════════════════════════ */
 
@@ -524,6 +630,7 @@ body{
   .tenant:last-child{border-bottom:0}
   .tenant.is-active::after{display:none}
   .rail-foot{flex-direction:row;gap:16px;padding:14px 0;margin-top:0}
+  .rf-reset, .rf-lock{margin-bottom:0;}
 }
 
 @media(max-width:720px){
@@ -549,4 +656,9 @@ body{
   .rub-meta{display:none}
   .filters{margin-left:0;width:100%}
   .ret-foot{grid-template-columns:1fr;gap:14px}
+}
+
+@media (prefers-reduced-motion: reduce){
+  .gate.is-shaking .gate-card{animation:none}
+  .rd-backdrop,.rd-card{animation:none}
 }
